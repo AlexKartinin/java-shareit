@@ -1,19 +1,20 @@
 package ru.practicum.shareit.user;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import ru.practicum.shareit.exception.ConflictException;
 import ru.practicum.shareit.exception.NotFoundException;
 import ru.practicum.shareit.exception.ValidationException;
+import ru.practicum.shareit.item.ItemRepository;
 import ru.practicum.shareit.user.dto.UserDto;
 
 @Service
+@RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
 
-    public UserServiceImpl(UserRepository userRepository) {
-        this.userRepository = userRepository;
-    }
+    private final ItemRepository itemRepository;
 
     @Override
     public UserDto create(UserDto userDto) {
@@ -21,9 +22,10 @@ public class UserServiceImpl implements UserService {
         if (userRepository.findByEmail(email).isPresent()) {
             throw new ConflictException("Пользователь с email " + email + " уже существует");
         }
-        userDto.setEmail(email);
-        userDto.setName(userDto.getName().trim());
-        return UserMapper.toUserDto(userRepository.save(UserMapper.toUser(userDto)));
+        User user = UserMapper.toUser(userDto);
+        user.setName(userDto.getName().trim());
+        user.setEmail(email);
+        return UserMapper.toUserDto(userRepository.save(user));
     }
 
     @Override
@@ -38,8 +40,8 @@ public class UserServiceImpl implements UserService {
         }
         if (userDto.getEmail() != null) {
             String email = userDto.getEmail().trim();
-            if (email.isBlank() || !email.contains("@")) {
-                throw new ValidationException("Некорректный email");
+            if (email.isBlank()) {
+                throw new ValidationException("Email не может быть пустым");
             }
             userRepository.findByEmail(email)
                     .filter(other -> !other.getId().equals(userId))
@@ -48,7 +50,7 @@ public class UserServiceImpl implements UserService {
                     });
             user.setEmail(email);
         }
-        return UserMapper.toUserDto(user);
+        return UserMapper.toUserDto(userRepository.save(user));
     }
 
     @Override
@@ -63,6 +65,7 @@ public class UserServiceImpl implements UserService {
         if (userRepository.findById(userId).isEmpty()) {
             throw new NotFoundException("Пользователь с id=" + userId + " не найден");
         }
+        itemRepository.deleteByOwnerId(userId);
         userRepository.deleteById(userId);
     }
 }

@@ -1,5 +1,6 @@
 package ru.practicum.shareit.item;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import ru.practicum.shareit.exception.NotFoundException;
 import ru.practicum.shareit.exception.ValidationException;
@@ -9,24 +10,23 @@ import ru.practicum.shareit.user.User;
 import ru.practicum.shareit.user.UserRepository;
 
 import java.util.List;
+import java.util.Locale;
 
 @Service
+@RequiredArgsConstructor
 public class ItemServiceImpl implements ItemService {
 
     private final ItemRepository itemRepository;
 
     private final UserRepository userRepository;
 
-    public ItemServiceImpl(ItemRepository itemRepository, UserRepository userRepository) {
-        this.itemRepository = itemRepository;
-        this.userRepository = userRepository;
-    }
-
     @Override
     public ItemDto create(long userId, ItemDto itemDto) {
         User owner = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
         Item item = ItemMapper.toItem(itemDto);
+        item.setName(itemDto.getName().trim());
+        item.setDescription(itemDto.getDescription().trim());
         item.setOwner(owner);
         return ItemMapper.toItemDto(itemRepository.save(item));
     }
@@ -55,7 +55,7 @@ public class ItemServiceImpl implements ItemService {
         if (itemDto.getAvailable() != null) {
             item.setAvailable(itemDto.getAvailable());
         }
-        return ItemMapper.toItemDto(item);
+        return ItemMapper.toItemDto(itemRepository.save(item));
     }
 
     @Override
@@ -79,7 +79,7 @@ public class ItemServiceImpl implements ItemService {
         if (text == null || text.isBlank()) {
             return List.of();
         }
-        String needle = text.toLowerCase();
+        String needle = text.trim().toLowerCase(Locale.ROOT);
         return itemRepository.findAll().stream()
                 .filter(item -> Boolean.TRUE.equals(item.getAvailable()))
                 .filter(item -> contains(item.getName(), needle) || contains(item.getDescription(), needle))
@@ -88,6 +88,6 @@ public class ItemServiceImpl implements ItemService {
     }
 
     private boolean contains(String value, String needle) {
-        return value != null && value.toLowerCase().contains(needle);
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
     }
 }

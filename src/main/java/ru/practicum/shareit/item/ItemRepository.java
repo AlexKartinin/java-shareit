@@ -14,4 +14,6 @@ public interface ItemRepository {
     List<Item> findByOwnerId(long ownerId);
 
     List<Item> findAll();
+
+    void deleteByOwnerId(long ownerId);
 }
