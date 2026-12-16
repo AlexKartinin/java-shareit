@@ -13,8 +13,12 @@ public final class UserMapper {
 
     public static User toUser(UserDto userDto) {
         User user = new User();
-        user.setName(userDto.getName());
-        user.setEmail(userDto.getEmail());
+        user.setName(trim(userDto.getName()));
+        user.setEmail(trim(userDto.getEmail()));
         return user;
+    }
+
+    private static String trim(String value) {
+        return value == null ? null : value.trim();
     }
 }

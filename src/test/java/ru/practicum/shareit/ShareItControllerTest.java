@@ -230,7 +230,7 @@ class ShareItControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .header(USER_HEADER, otherId)
                         .content("{\"name\":\"Чужое\"}"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isConflict());
 
         mockMvc.perform(get("/items/" + itemId))
                 .andExpect(status().isOk())

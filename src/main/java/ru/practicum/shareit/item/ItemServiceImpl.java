@@ -2,6 +2,7 @@ package ru.practicum.shareit.item;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import ru.practicum.shareit.exception.ConflictException;
 import ru.practicum.shareit.exception.NotFoundException;
 import ru.practicum.shareit.exception.ValidationException;
 import ru.practicum.shareit.item.dto.ItemDto;
@@ -22,23 +23,18 @@ public class ItemServiceImpl implements ItemService {
 
     @Override
     public ItemDto create(long userId, ItemDto itemDto) {
-        User owner = userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        User owner = getUserOrThrow(userId);
         Item item = ItemMapper.toItem(itemDto);
-        item.setName(itemDto.getName().trim());
-        item.setDescription(itemDto.getDescription().trim());
         item.setOwner(owner);
         return ItemMapper.toItemDto(itemRepository.save(item));
     }
 
     @Override
     public ItemDto update(long userId, long itemId, ItemDto itemDto) {
-        userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
-        Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -> new NotFoundException("Вещь с id=" + itemId + " не найдена"));
+        getUserOrThrow(userId);
+        Item item = getItemOrThrow(itemId);
         if (item.getOwner() == null || !item.getOwner().getId().equals(userId)) {
-            throw new NotFoundException("Вещь с id=" + itemId + " не найдена");
+            throw new ConflictException("Редактировать вещь может только её владелец");
         }
         if (itemDto.getName() != null) {
             if (itemDto.getName().isBlank()) {
@@ -60,15 +56,12 @@ public class ItemServiceImpl implements ItemService {
 
     @Override
     public ItemDto getById(long itemId) {
-        return itemRepository.findById(itemId)
-                .map(ItemMapper::toItemDto)
-                .orElseThrow(() -> new NotFoundException("Вещь с id=" + itemId + " не найдена"));
+        return ItemMapper.toItemDto(getItemOrThrow(itemId));
     }
 
     @Override
     public List<ItemDto> getByOwner(long userId) {
-        userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        getUserOrThrow(userId);
         return itemRepository.findByOwnerId(userId).stream()
                 .map(ItemMapper::toItemDto)
                 .toList();
@@ -85,6 +78,16 @@ public class ItemServiceImpl implements ItemService {
                 .filter(item -> contains(item.getName(), needle) || contains(item.getDescription(), needle))
                 .map(ItemMapper::toItemDto)
                 .toList();
+    }
+
+    private User getUserOrThrow(long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+    }
+
+    private Item getItemOrThrow(long itemId) {
+        return itemRepository.findById(itemId)
+                .orElseThrow(() -> new NotFoundException("Вещь с id=" + itemId + " не найдена"));
     }
 
     private boolean contains(String value, String needle) {

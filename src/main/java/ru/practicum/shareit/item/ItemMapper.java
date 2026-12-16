@@ -21,9 +21,13 @@ public final class ItemMapper {
 
     public static Item toItem(ItemDto itemDto) {
         Item item = new Item();
-        item.setName(itemDto.getName());
-        item.setDescription(itemDto.getDescription());
+        item.setName(trim(itemDto.getName()));
+        item.setDescription(trim(itemDto.getDescription()));
         item.setAvailable(itemDto.getAvailable());
         return item;
+    }
+
+    private static String trim(String value) {
+        return value == null ? null : value.trim();
     }
 }

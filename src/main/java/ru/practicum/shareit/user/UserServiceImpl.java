@@ -18,20 +18,16 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserDto create(UserDto userDto) {
-        String email = userDto.getEmail().trim();
-        if (userRepository.findByEmail(email).isPresent()) {
-            throw new ConflictException("Пользователь с email " + email + " уже существует");
-        }
         User user = UserMapper.toUser(userDto);
-        user.setName(userDto.getName().trim());
-        user.setEmail(email);
+        if (userRepository.findByEmail(user.getEmail()).isPresent()) {
+            throw new ConflictException("Пользователь с email " + user.getEmail() + " уже существует");
+        }
         return UserMapper.toUserDto(userRepository.save(user));
     }
 
     @Override
     public UserDto update(long userId, UserDto userDto) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        User user = getUserOrThrow(userId);
         if (userDto.getName() != null) {
             if (userDto.getName().isBlank()) {
                 throw new ValidationException("Имя не может быть пустым");
@@ -55,17 +51,18 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserDto getById(long userId) {
-        return userRepository.findById(userId)
-                .map(UserMapper::toUserDto)
-                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
+        return UserMapper.toUserDto(getUserOrThrow(userId));
     }
 
     @Override
     public void delete(long userId) {
-        if (userRepository.findById(userId).isEmpty()) {
-            throw new NotFoundException("Пользователь с id=" + userId + " не найден");
-        }
+        getUserOrThrow(userId);
         itemRepository.deleteByOwnerId(userId);
         userRepository.deleteById(userId);
+    }
+
+    private User getUserOrThrow(long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("Пользователь с id=" + userId + " не найден"));
     }
 }
