@@ -2,7 +2,6 @@ package ru.practicum.shareit.item;
 
 import ru.practicum.shareit.booking.dto.BookingShortDto;
 import ru.practicum.shareit.item.dto.CommentDto;
-import ru.practicum.shareit.item.dto.ItemCommentProjection;
 import ru.practicum.shareit.item.dto.ItemDetailsDto;
 import ru.practicum.shareit.item.dto.ItemDto;
 import ru.practicum.shareit.item.model.Item;
@@ -39,15 +38,6 @@ public final class ItemMapper {
                 lastBooking,
                 nextBooking,
                 comments
-        );
-    }
-
-    public static CommentDto toCommentDto(ItemCommentProjection projection) {
-        return new CommentDto(
-                projection.getId(),
-                projection.getText(),
-                projection.getAuthorName(),
-                projection.getCreated()
         );
     }
 

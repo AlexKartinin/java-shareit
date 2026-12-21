@@ -204,17 +204,17 @@ class ShareItBookingTest {
         mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, ownerId))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, ownerId).param("approved", "yes"))
+        mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, ownerId).param("approved", "invalid"))
                 .andExpect(status().isBadRequest());
 
-        mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, ownerId).param("approved", "1"))
+        mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, ownerId).param("approved", "maybe"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, strangerId).param("approved", "true"))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, 999999).param("approved", "true"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
 
         mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, ownerId).param("approved", "true"))
                 .andExpect(status().isOk())

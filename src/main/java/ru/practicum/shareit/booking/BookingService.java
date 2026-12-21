@@ -9,7 +9,7 @@ public interface BookingService {
 
     BookingResponseDto create(long userId, BookingCreateDto bookingDto);
 
-    BookingResponseDto approve(long userId, long bookingId, String approved);
+    BookingResponseDto approve(long userId, long bookingId, boolean approved);
 
     BookingResponseDto getById(long userId, long bookingId);
 

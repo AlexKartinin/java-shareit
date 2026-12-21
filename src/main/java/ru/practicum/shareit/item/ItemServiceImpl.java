@@ -4,17 +4,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.practicum.shareit.booking.Booking;
 import ru.practicum.shareit.booking.BookingMapper;
 import ru.practicum.shareit.booking.BookingRepository;
 import ru.practicum.shareit.booking.BookingStatus;
 import ru.practicum.shareit.booking.dto.BookingShortDto;
-import ru.practicum.shareit.booking.dto.ItemBookingRow;
 import ru.practicum.shareit.exception.ConflictException;
 import ru.practicum.shareit.exception.NotFoundException;
 import ru.practicum.shareit.exception.ValidationException;
 import ru.practicum.shareit.item.dto.CommentCreateDto;
 import ru.practicum.shareit.item.dto.CommentDto;
-import ru.practicum.shareit.item.dto.ItemCommentProjection;
 import ru.practicum.shareit.item.dto.ItemDetailsDto;
 import ru.practicum.shareit.item.dto.ItemDto;
 import ru.practicum.shareit.item.model.Comment;
@@ -90,7 +89,9 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public ItemDetailsDto getById(long itemId, Long userId) {
         Item item = getItemOrThrow(itemId);
-        List<CommentDto> comments = commentRepository.findDtosByItemId(itemId);
+        List<CommentDto> comments = commentRepository.findAllByItemId(itemId).stream()
+                .map(CommentMapper::toCommentDto)
+                .toList();
         BookingShortDto lastBooking = null;
         BookingShortDto nextBooking = null;
         if (userId != null && userId.equals(item.getOwner().getId())) {
@@ -98,10 +99,12 @@ public class ItemServiceImpl implements ItemService {
             lastBooking = bookingRepository.findLastBookingForItem(itemId, BookingStatus.APPROVED, now, Limit.of(1))
                     .stream()
                     .findFirst()
+                    .map(BookingMapper::toShortDto)
                     .orElse(null);
             nextBooking = bookingRepository.findNextBookingForItem(itemId, BookingStatus.APPROVED, now, Limit.of(1))
                     .stream()
                     .findFirst()
+                    .map(BookingMapper::toShortDto)
                     .orElse(null);
         }
         return ItemMapper.toItemDetailsDto(item, lastBooking, nextBooking, comments);
@@ -126,10 +129,10 @@ public class ItemServiceImpl implements ItemService {
                 bookingRepository.findNextBookings(itemIds, approved, now)
         );
         Map<Long, List<CommentDto>> commentsByItem = new HashMap<>();
-        for (ItemCommentProjection comment : commentRepository.findDtosByItemIdIn(itemIds)) {
+        for (Comment comment : commentRepository.findAllByItemIdIn(itemIds)) {
             commentsByItem
-                    .computeIfAbsent(comment.getItemId(), ignored -> new ArrayList<>())
-                    .add(ItemMapper.toCommentDto(comment));
+                    .computeIfAbsent(comment.getItem().getId(), ignored -> new ArrayList<>())
+                    .add(CommentMapper.toCommentDto(comment));
         }
         return items.stream()
                 .map(item -> ItemMapper.toItemDetailsDto(
@@ -163,18 +166,14 @@ public class ItemServiceImpl implements ItemService {
         if (!hasCompletedBooking) {
             throw new ValidationException("Оставить отзыв может только арендатор после завершения бронирования");
         }
-        Comment comment = new Comment();
-        comment.setText(commentDto.getText().trim());
-        comment.setItem(item);
-        comment.setAuthor(author);
-        comment.setCreated(now);
+        Comment comment = CommentMapper.toComment(commentDto, item, author, now);
         return CommentMapper.toCommentDto(commentRepository.save(comment));
     }
 
-    private Map<Long, BookingShortDto> toBookingMap(List<ItemBookingRow> rows) {
+    private Map<Long, BookingShortDto> toBookingMap(List<Booking> bookings) {
         Map<Long, BookingShortDto> result = new HashMap<>();
-        for (ItemBookingRow row : rows) {
-            result.put(row.getItemId(), BookingMapper.toShortDto(row));
+        for (Booking booking : bookings) {
+            result.put(booking.getItem().getId(), BookingMapper.toShortDto(booking));
         }
         return result;
     }

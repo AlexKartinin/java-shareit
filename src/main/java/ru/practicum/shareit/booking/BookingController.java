@@ -34,7 +34,7 @@ public class BookingController {
     @PatchMapping("/{bookingId}")
     public BookingResponseDto approve(@RequestHeader(USER_ID_HEADER) long userId,
                                       @PathVariable long bookingId,
-                                      @RequestParam String approved) {
+                                      @RequestParam boolean approved) {
         return bookingService.approve(userId, bookingId, approved);
     }
 
