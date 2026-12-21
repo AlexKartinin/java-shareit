@@ -214,7 +214,7 @@ class ShareItBookingTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, 999999).param("approved", "true"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(patch("/bookings/" + bookingId).header(USER_HEADER, ownerId).param("approved", "true"))
                 .andExpect(status().isOk())

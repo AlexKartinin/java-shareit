@@ -64,7 +64,9 @@ public class BookingServiceImpl implements BookingService {
     @Override
     @Transactional
     public BookingResponseDto approve(long userId, long bookingId, boolean approved) {
-        ensureUserExists(userId);
+        if (!userRepository.existsById(userId)) {
+            throw new ForbiddenException("Подтверждать или отклонять бронирование может только владелец вещи");
+        }
         Booking booking = bookingRepository.findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new NotFoundException("Бронирование с id=" + bookingId + " не найдено"));
         Item item = booking.getItem();
