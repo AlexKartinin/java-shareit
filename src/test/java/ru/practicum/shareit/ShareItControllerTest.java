@@ -6,19 +6,28 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:shareit_ctrl;MODE=PostgreSQL;DB_CLOSE_DELAY=-1"
+})
 class ShareItControllerTest {
 
     private static final String USER_HEADER = "X-Sharer-User-Id";
@@ -46,7 +55,7 @@ class ShareItControllerTest {
     }
 
     @Test
-    void rejectUserWithoutEmailInvalidEmailAndDuplicate() throws Exception {
+    void rejectUserWithoutEmailInvalidEmailAndDuplicateIgnoringCase() throws Exception {
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Ivan\"}"))
@@ -58,26 +67,27 @@ class ShareItControllerTest {
                         .content("{\"name\":\"Ivan\",\"email\":\"user.com\"}"))
                 .andExpect(status().isBadRequest());
 
-        String email = email();
+        String email = "Case" + System.nanoTime() + "@Mail.Ru";
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Ivan\",\"email\":\"" + email + "\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Petr\",\"email\":\"" + email + "\"}"))
+                        .content("{\"name\":\"Petr\",\"email\":\"" + email.toLowerCase() + "\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
     }
 
     @Test
-    void updateUserPartiallyAndRejectForeignEmail() throws Exception {
-        String firstEmail = email();
+    void updateUserPartiallyPreservesRollbackAndAllowsOwnCaseChange() throws Exception {
+        String firstEmail = "First" + System.nanoTime() + "@mail.ru";
         String secondEmail = email();
         int firstId = createUser("Anna", firstEmail);
         int secondId = createUser("Boris", secondEmail);
         String newName = "AnnaNew";
-        String newEmail = email();
+        String newEmail = "New" + System.nanoTime() + "@Mail.ru";
 
         mockMvc.perform(patch("/users/" + firstId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -94,10 +104,21 @@ class ShareItControllerTest {
                 .andExpect(jsonPath("$.email").value(newEmail))
                 .andExpect(jsonPath("$.name").value(newName));
 
+        mockMvc.perform(patch("/users/" + firstId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + newEmail.toLowerCase() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(newEmail.toLowerCase()));
+
         mockMvc.perform(patch("/users/" + secondId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Other\",\"email\":\"" + newEmail + "\"}"))
+                        .content("{\"name\":\"Other\",\"email\":\"" + newEmail.toUpperCase() + "\"}"))
                 .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/users/" + secondId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Boris"))
+                .andExpect(jsonPath("$.email").value(secondEmail));
     }
 
     @Test
@@ -116,8 +137,10 @@ class ShareItControllerTest {
     }
 
     @Test
-    void rejectUserValidationAndNotFoundEdgeCases() throws Exception {
+    void rejectUserValidationLengthAndNotFoundEdgeCases() throws Exception {
         int id = createUser("Valid", email());
+        String tooLongName = "a".repeat(256);
+        String tooLongEmail = "a".repeat(505) + "@mail.ru";
 
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -125,9 +148,27 @@ class ShareItControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
 
+        mockMvc.perform(post("/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + tooLongName + "\",\"email\":\"" + email() + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(post("/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"LongEmail\",\"email\":\"" + tooLongEmail + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
         mockMvc.perform(patch("/users/" + id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(patch("/users/" + id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + tooLongName + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
 
@@ -145,13 +186,21 @@ class ShareItControllerTest {
 
         mockMvc.perform(get("/users/abc"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").exists());
+                .andExpect(jsonPath("$.error").value(not(containsString("java.lang"))));
 
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").exists());
+                .andExpect(jsonPath("$.error").value(not(containsString("JSON parse error"))));
+
+        mockMvc.perform(put("/users/" + id))
+                .andExpect(status().isMethodNotAllowed());
+
+        mockMvc.perform(post("/users")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("plain text"))
+                .andExpect(status().isUnsupportedMediaType());
     }
 
     @Test
@@ -195,6 +244,20 @@ class ShareItControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .header(USER_HEADER, userId)
                         .content("{\"name\":\"Отвертка\",\"available\":true}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(USER_HEADER, userId)
+                        .content("{\"name\":\"" + "x".repeat(256)
+                                + "\",\"description\":\"Описание\",\"available\":true}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/items")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(USER_HEADER, userId)
+                        .content("{\"name\":\"Имя\",\"description\":\"" + "x".repeat(2049)
+                                + "\",\"available\":true}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -254,7 +317,21 @@ class ShareItControllerTest {
         mockMvc.perform(patch("/items/" + itemId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .header(USER_HEADER, ownerId)
+                        .content("{\"name\":\"" + "x".repeat(256) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(patch("/items/" + itemId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(USER_HEADER, ownerId)
                         .content("{\"description\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(patch("/items/" + itemId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header(USER_HEADER, ownerId)
+                        .content("{\"description\":\"" + "x".repeat(2049) + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
 
@@ -288,17 +365,31 @@ class ShareItControllerTest {
                 .andExpect(jsonPath("$[0].name").value("Одна"))
                 .andExpect(jsonPath("$[1].name").value("Две"));
 
+        mockMvc.perform(get("/items").header(USER_HEADER, otherId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        int emptyOwnerId = createUser("EmptyOwner", email());
+        mockMvc.perform(get("/items").header(USER_HEADER, emptyOwnerId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
         mockMvc.perform(get("/items").header(USER_HEADER, 999999))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void searchFindsAvailableItemsByTextIgnoringCase() throws Exception {
+    void searchFindsAvailableItemsLiterallyIgnoringCase() throws Exception {
         int ownerId = createUser("Owner", email());
-        String token = "дрель" + System.nanoTime();
-        String descToken = "бетон" + System.nanoTime();
+        String suffix = String.valueOf(System.nanoTime());
+        String token = "дрель" + suffix;
+        String descToken = "бетон" + suffix;
+        String percentToken = "скидка100%" + suffix;
+        String underscoreToken = "код_" + suffix;
         createItem(ownerId, "Моя " + token, "Обычная " + descToken, true);
         createItem(ownerId, "Скрытая " + token, "Недоступна " + descToken, false);
+        createItem(ownerId, "Акция " + percentToken, "Условие " + underscoreToken, true);
+        createItem(ownerId, "Ложная 100XYZ" + suffix, "Ложный кодA" + suffix, true);
 
         mockMvc.perform(get("/items/search").param("text", token.toUpperCase()))
                 .andExpect(status().isOk())
@@ -309,6 +400,20 @@ class ShareItControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].name").value("Моя " + token));
+
+        mockMvc.perform(get("/items/search").param("text", "100%" + suffix))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("Акция " + percentToken));
+
+        mockMvc.perform(get("/items/search").param("text", "код_" + suffix))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("Акция " + percentToken));
+
+        mockMvc.perform(get("/items/search").param("text", "кодX" + suffix))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
 
         mockMvc.perform(get("/items/search").param("text", ""))
                 .andExpect(status().isOk())
